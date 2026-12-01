@@ -8,12 +8,13 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
 /**
- * The package holds exactly the documented 70 classes (MODELL section 5, plus the answer closures of E2-P7, `AnswerForbidden` with its `Forbidden` form and `ForbiddenPayload`, `ProjectAnswer`, `ProjectRows`, `ReshapeAnswer`, `ProjectAnswerRows`, `ProjectOutcome`, `OutcomeForm`, `RequireResource`, `LazyCount` (the count cell of the lazy `ReadResult` forms), the request readers, `DecodeAnswer`, `RequireLosslessBody` and `NoJardisAnswerException`): no more, no fewer, each
+ * The package holds exactly the documented 74 classes (MODELL section 5, plus the answer closures of E2-P7, `AnswerForbidden` with its `Forbidden` form and `ForbiddenPayload`, `ProjectAnswer`, `ProjectRows`, `ReshapeAnswer`, `ProjectAnswerRows`, `ProjectOutcome`, `OutcomeForm`, `RequireResource`, `LazyCount` (the count cell of the lazy `ReadResult` forms), the request readers, `DecodeAnswer`, `RequireLosslessBody` and `NoJardisAnswerException`, the two event steps `PublishDomainEvents` and `ReadDomainEventEnvelope` with `DomainEventEnvelope` and `NoDomainEventEnvelopeException`): no more, no fewer, each
  * one loadable under `JardisSupport\Response\...`.
  */
 class ResponseStructureTest extends TestCase
 {
     private const CLASSES = [
+        'Data\\DomainEventEnvelope',
         'Data\\Failure\\Conflict',
         'Data\\Failure\\FailureForm',
         'Data\\Failure\\Forbidden',
@@ -30,6 +31,7 @@ class ResponseStructureTest extends TestCase
         'Data\\Response\\OutcomeForm',
         'Data\\RuleResult',
         'Exception\\ConfigurationException',
+        'Exception\\NoDomainEventEnvelopeException',
         'Exception\\NoJardisAnswerException',
         'Handler\\Answer\\AnswerCommand',
         'Handler\\Answer\\AnswerFindings',
@@ -42,6 +44,8 @@ class ResponseStructureTest extends TestCase
         'Handler\\Answer\\AnswerThrowable',
         'Handler\\Door\\RequireResource',
         'Handler\\Door\\ValidateInput',
+        'Handler\\Event\\PublishDomainEvents',
+        'Handler\\Event\\ReadDomainEventEnvelope',
         'Handler\\Failure\\BuildFailureForm',
         'Handler\\Failure\\BuildFailureOutcome',
         'Handler\\Failure\\ConcurrencyConflictPayload',
@@ -98,7 +102,7 @@ class ResponseStructureTest extends TestCase
         }
         sort($found);
 
-        $this->assertCount(70, self::CLASSES);
+        $this->assertCount(74, self::CLASSES);
         $this->assertSame(self::CLASSES, $found);
         foreach (self::CLASSES as $short) {
             $class = new ReflectionClass('JardisSupport\\Response\\' . $short);

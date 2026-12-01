@@ -1,6 +1,6 @@
 # jardissupport/response
 
-Response building for Jardis request-response use cases: what a finished use case answers, in one shape. The package holds the response objects, the failure forms, the `data` of the response envelope `{status, data, errors, meta}`, the read answers and the door steps in front of a use case (input check, mapping of thrown failures, logging of the 5xx cause). It does not run a process and has no dependency on the process engine.
+Response building for Jardis request-response use cases: what a finished use case answers, in one shape. The package holds the response objects, the failure forms, the `data` of the response envelope `{status, data, errors, meta}`, the read answers and the door steps in front of a use case (input check, mapping of thrown failures, logging of the 5xx cause), and hands the domain events of a successful answer to a queue. It does not run a process and has no dependency on the process engine.
 
 ## Groups (`src/`)
 
@@ -13,12 +13,13 @@ Response building for Jardis request-response use cases: what a finished use cas
 | Answer closures | `Handler/Answer/{AnswerFindings, AnswerForbidden, AnswerNotFound, AnswerRuleViolation, AnswerOutcome, AnswerThrowable, AnswerCommand, AnswerRead}`, `Handler/Response/{ProjectAnswer, ProjectRows, ReshapeAnswer, ProjectAnswerRows, ProjectOutcome}` (see below): each turns one situation of a door into the finished `DomainResponseInterface` (data into the context response, then the transformer) |
 | Request mapper | `Handler/Request/{ReadRequired, ReadBodyNullable, ReadTransportOptional, ReadTransportList, FindUnknownKeys, RebaseFindings, BuildRequestFindings}`, `Handler/Request/Accept/{Body*, Transport*}` (15 accept closures), `Handler/Answer/AnswerInvalidRequest` (see below): reads the fields of a request that is already decoded to arrays, collects every fault and answers 400 |
 | Read the answer of another domain | `Handler/Response/DecodeAnswer` (body text and status code to `DomainResponseInterface`; see below), `Handler/Response/RequireLosslessBody` (refuses what the decoder would lose: integer beyond 64 bits, underflow to zero, key twice; fails closed), `Exception/NoJardisAnswerException` (not the answer of a Jardis domain) |
+| Domain events to a queue | `Handler/Event/PublishDomainEvents` (hands the domain events of a successful answer to a queue, one envelope each; see below), `Handler/Event/ReadDomainEventEnvelope` (the counterpart for the consumer), `Data/DomainEventEnvelope` (the read envelope; the five key names), `Exception/NoDomainEventEnvelopeException` (not the envelope of a domain event) |
 | Read and write answers | `Data/ReadResult` (list with total, a list with a capped total (`ofCappedList`, `isCapped()`), the lazy forms `ofCountedList` and `ofCappedCountedList` that take a `Closure(): int` and count only when the total is read, or one optional item), `Data/LazyCount` (the count cell behind the lazy forms), `Data/Reference` (root identifier under its wire name plus child references) |
 | Outcome form | `Data/Response/OutcomeForm` (readonly `fields` in wire order, `rowCuts` field => row keys; names only, no wire types), used by `ProjectOutcome` (see below) |
 | Rule outcome | `Data/RuleResult` (`pass()` or `reject(rule, messageKey, context)`; answered as 422 by `AnswerRuleViolation`) |
 | Configuration error | `Exception/ConfigurationException` (unusable runtime wiring) |
 
-70 classes, every handler `final` with exactly one public entry point (`__invoke`).
+74 classes, every handler `final` with exactly one public entry point (`__invoke`).
 
 ## Door steps in order
 
@@ -94,6 +95,39 @@ What is not the answer of a Jardis domain - not JSON, a key of the envelope miss
 ```php
 $answer = (new DecodeAnswer())((string) $httpResponse->getBody(), $httpResponse->getStatusCode());   // DomainResponseInterface
 ```
+
+## Domain events to a queue
+
+A successful answer may carry events of the scope `EventScope::Domain` - events announced outside the system. `PublishDomainEvents` hands them to a queue after the answer is final, one envelope per event; `ReadDomainEventEnvelope` reads an envelope back on the consumer side. Both meet only in the wire form, a flat array with five keys:
+
+```json
+{"event":"orderPlaced","eventId":"0193f2a4-6b1e-7c3d-9a40-1f2e3d4c5b6a","occurredAt":"2026-01-15T10:30:00+00:00","tenant":"tenant-a","data":{"orderNumber":"ORD-1","total":12.5}}
+```
+
+| Key | Value |
+|---|---|
+| `event` | `DomainEventInterface::eventName()` |
+| `eventId` | `DomainEventInterface::eventId()` |
+| `occurredAt` | `DomainEventInterface::occurredAt()` as ATOM text (seconds, with offset) |
+| `tenant` | the tenant of the request, or `null` |
+| `data` | `DomainEventInterface::payload()` - the business fields only; an empty payload is `[]` on the wire |
+
+```php
+// after the answer is final (the unit of work is committed)
+(new PublishDomainEvents($logger))($answer, $messaging, 'orders', $tenant);   // void
+
+// in the consumer, with the decoded message
+$event = (new ReadDomainEventEnvelope())($message);   // DomainEventEnvelope
+$event->eventName(); $event->data(); $event->tenant(); $event->eventId(); $event->occurredAt();
+```
+
+- Only a successful answer (`isSuccess()`) and only `EventScope::Domain`; internal events and every failed answer hand over nothing.
+- `$messaging` is a `MessagingServiceInterface` or `null`; with `null` nothing happens and nothing is thrown. The topic is the caller's choice, the package has no naming rule for it.
+- Every event of the domain scope must implement `DomainEventInterface` (`contracts`). Another object is a programming error: `\LogicException` with its class name, raised before the first envelope leaves.
+- The answer is already committed when the step runs, so a queue that answers `false` or throws does not turn it into a failure: the miss goes to the optional PSR-3 logger (`error`, context `topic`, `event`, `eventId`, `exception` when thrown), the remaining events are still handed over, nothing is thrown on.
+- `ReadDomainEventEnvelope` takes the decoded array: `event` and `eventId` non-empty texts, `occurredAt` an ATOM text (back as `DateTimeImmutable` with its offset), `tenant` present as text or `null`, `data` an array. Anything else raises `NoDomainEventEnvelopeException` (`final`, extends `\RuntimeException`); a sixth key is not read.
+
+The bytes of one envelope are fixed in `tests/Fixture/envelope/domainEvent.json`.
 
 ## Request mapper
 
@@ -220,7 +254,7 @@ try {
 
 ## Requirements
 
-`php >=8.3`, `jardissupport/contracts ^2.16`, `psr/log ^3.0`, `psr/clock ^1.0`. The request mapper adds no dependency (ports from `contracts`). `AnswerOutcome` needs `AnswerableOutcomeInterface`, shipped since contracts 2.15. Dev: `jardissupport/validation` (the real `DateTime` validator behind the calendar accept closures in the tests), `jardissupport/scheduling`, `jardissupport/factory` (proves that every answer closure is creatable by `handle()`). Never `jardissupport/workflow`.
+`php >=8.3`, `jardissupport/contracts ^2.16`, `psr/log ^3.0`, `psr/clock ^1.0`. The request mapper adds no dependency (ports from `contracts`). `AnswerOutcome` needs `AnswerableOutcomeInterface`, shipped since contracts 2.15; the event steps need `Kernel/DomainEventInterface` and `Messaging/MessagingServiceInterface` of `contracts`. Dev: `jardissupport/validation` (the real `DateTime` validator behind the calendar accept closures in the tests), `jardissupport/scheduling`, `jardissupport/factory` (proves that every answer closure is creatable by `handle()`). Never `jardissupport/workflow`.
 
 ## Development
 
