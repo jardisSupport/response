@@ -63,6 +63,19 @@ class DecouplingTest extends TestCase
             'context(): array',
             'fields(): array',
         ],
+        'Data\\DomainEventEnvelope' => [
+            'const string KEY_EVENT',
+            'const string KEY_EVENT_ID',
+            'const string KEY_OCCURRED_AT',
+            'const string KEY_TENANT',
+            'const string KEY_DATA',
+            '__construct(string $eventName, string $eventId, DateTimeImmutable $occurredAt, ?string $tenant, array $data)',
+            'eventName(): string',
+            'eventId(): string',
+            'occurredAt(): DateTimeImmutable',
+            'tenant(): ?string',
+            'data(): array',
+        ],
         'Data\\InputFindings' => [
             '__construct(array $fields, array $errors)',
             'failed(): bool',
@@ -173,6 +186,13 @@ class DecouplingTest extends TestCase
             'const string MESSAGE_KEY',
             '__construct(ValidatorInterface $validator, DescribeFieldFinding $describeFieldFinding = …)',
             '__invoke(object $input): InputFindings',
+        ],
+        'Handler\\Event\\PublishDomainEvents' => [
+            '__construct(?LoggerInterface $logger = …)',
+            '__invoke(DomainResponseInterface $answer, ?MessagingServiceInterface $messaging, string $topic, ?string $tenant): void',
+        ],
+        'Handler\\Event\\ReadDomainEventEnvelope' => [
+            '__invoke(array $envelope): DomainEventEnvelope',
         ],
         'Handler\\Failure\\BuildFailureForm' => [
             '__construct(ValidationPayload $validation = …, NotFoundPayload $notFound = …, ConcurrencyConflictPayload $conflict = …, RuleViolationPayload $ruleViolation = …)',
@@ -408,7 +428,7 @@ class DecouplingTest extends TestCase
     public function testNoPublicSignatureNamesAnEngineType(): void
     {
         $classes = $this->classes();
-        $this->assertCount(70, $classes);
+        $this->assertCount(74, $classes);
 
         foreach ($classes as $class) {
             $reflection = new ReflectionClass($class);
@@ -453,6 +473,9 @@ class DecouplingTest extends TestCase
         $this->assertTrue($kind('Data\\Response\\DomainResponse')->isReadOnly());
         $this->assertTrue($kind('Exception\\ConfigurationException')->isFinal());
         $this->assertSame(\RuntimeException::class, $kind('Exception\\ConfigurationException')->getParentClass()->getName());
+        $this->assertTrue($kind('Data\\DomainEventEnvelope')->isFinal() && $kind('Data\\DomainEventEnvelope')->isReadOnly());
+        $this->assertTrue($kind('Exception\\NoDomainEventEnvelopeException')->isFinal());
+        $this->assertSame(\RuntimeException::class, $kind('Exception\\NoDomainEventEnvelopeException')->getParentClass()->getName());
         $this->assertTrue($kind('Exception\\NoJardisAnswerException')->isFinal());
         $this->assertSame(\RuntimeException::class, $kind('Exception\\NoJardisAnswerException')->getParentClass()->getName());
         $this->assertSame('process.inputInvalid', $kind('Handler\\Door\\ValidateInput')->getConstant('MESSAGE_KEY'));

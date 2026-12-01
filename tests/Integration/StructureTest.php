@@ -12,7 +12,8 @@ use ReflectionNamedType;
 /**
  * Structure proofs on the real sources: every handler is a final closure with one entry point
  * (A-V2), handlers depend on interfaces, builtins and other handlers only (A-V5), and the package
- * holds no persistence of its own, no suspension, no event sending and no engine (A-B1, A-N2, M5).
+ * holds no persistence of its own, no suspension and no engine (A-B1, A-N2, M5); events leave the package in
+ * exactly one place, the step that hands the domain events of a successful answer to a queue.
  */
 class StructureTest extends TestCase
 {
@@ -133,11 +134,20 @@ class StructureTest extends TestCase
         }
     }
 
-    public function testPackageHoldsNoPersistenceNoSuspensionNoEngineAndSendsNoEvents(): void
+    public function testPackageHoldsNoPersistenceNoSuspensionNoEngineAndSendsEventsInOnePlaceOnly(): void
     {
         $this->assertSame([], $this->grep('/PDO|ConnectionPool|new ObjectValidator/'), 'no own persistence');
         $this->assertSame([], $this->grep('/resume|suspend|persistState|wait/i'), 'no suspension');
-        $this->assertSame([], $this->grep('/publish|dispatch/'), 'events are never sent here');
+        // Changed on purpose with the event steps: handing domain events to a queue is a step of this package now
+        // (it holds the answer and its events), but only that one step sends, and nothing dispatches in process.
+        $publishing = self::root() . '/src/Handler/Event/PublishDomainEvents.php:';
+        $sending = array_values(array_filter(
+            $this->grep('/publish|dispatch/'),
+            static fn(string $hit): bool => !str_starts_with($hit, $publishing)
+        ));
+        $this->assertSame([], $sending, 'events are sent by Handler/Event/PublishDomainEvents only');
+        $this->assertSame([], $this->grep('/dispatch/'), 'nothing is dispatched in process');
+        $this->assertNotSame([], $this->grep('/->publish\(/'), 'the one sending step really sends');
         $this->assertSame([], $this->grep('/' . preg_quote(self::engine(), '/') . '/'), 'no process engine (M5)');
     }
 }
