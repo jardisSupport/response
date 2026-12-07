@@ -10,7 +10,8 @@ use JardisSupport\Contract\Kernel\DomainResponseInterface;
  * Cuts the rows of the lists in a 2xx answer down to their outer contract.
  *
  * `$cuts` maps a field of the answer data to the row keys that list keeps. Each named field is cut
- * with {@see ProjectRows} - a row that lacks a named key is drift and fails loudly, as there. A
+ * with {@see ProjectRows} - a row that lacks a named key is drift and fails loudly, as there; rows
+ * may be arrays or objects with public properties, the cut field holds a list of arrays. A
  * field that is not in the data or is `null` is skipped without error and stays as it is; every
  * other field passes unchanged. Status, errors, metadata and events pass through (see
  * {@see ReshapeAnswer}); every answer that is not 2xx is returned as the very same instance.

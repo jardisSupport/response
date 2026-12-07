@@ -4,6 +4,18 @@ All notable changes to `jardissupport/response` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/).
 
+## 4.7.0 — 2026-12-07
+
+### Added
+- `Handler/Response/ProjectRows` takes object rows next to array rows: the public properties of an object are the keys of the row (`get_object_vars` from outside the class), a property that is not public or not initialised counts as missing and fails as before with `\UnexpectedValueException` naming the row index and the field. The result stays `list<array<string, mixed>>`; the row object is not changed. Array rows and object rows may stand in one list. `ProjectAnswerRows` cuts object rows of a named field the same way (it delegates to `ProjectRows`).
+- Tests: `ProjectRowsTest` (object rows, mixed list, protected property, uninitialised property), `ProjectAnswerRowsTest` (object rows of a named field).
+
+### Changed
+- The message for a row that cannot be cut reads `Row N is neither an array nor an object (<type>).` (was `Row N is not an array (<type>).`); exception class and occasion are the same for scalars and `null`.
+
+### Unchanged
+- Signatures (`__invoke(array $rows, string ...$fields): array`), the behaviour for array rows, the wire contract, `composer.json` apart from the version. Minor, additive.
+
 ## 4.5.2 — 2026-11-25
 
 ### Changed
