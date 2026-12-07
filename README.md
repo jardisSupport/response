@@ -61,7 +61,7 @@ Every closure is creatable without constructor arguments (`$this->handle(AnswerF
 $outer = ($this->handle(ProjectAnswer::class))($inner, 'orderNumber');   // {@type, orderNumber}, status and events as inside
 ```
 
-`ProjectRows($rows, string ...$fields)` is the same cut for the rows of a list: each row of the result holds exactly the named keys, in the order of the names; nothing is added and a `null` value stays `null`. It differs from `ProjectAnswer` on purpose - there an unknown name is no error, here a named key a row does not carry is drift between the declared contract and the data and fails loudly: `\UnexpectedValueException` with the row index and the field (the door answers it through `MapThrowable` as 500). The same exception answers `$rows` that are no list and a row that is no array; a cut without any field is a wiring error (`\InvalidArgumentException`). Like `ProjectAnswer` it knows no field name of its own.
+`ProjectRows($rows, string ...$fields)` is the same cut for the rows of a list: each row of the result holds exactly the named keys, in the order of the names; nothing is added and a `null` value stays `null`. It differs from `ProjectAnswer` on purpose - there an unknown name is no error, here a named key a row does not carry is drift between the declared contract and the data and fails loudly: `\UnexpectedValueException` with the row index and the field (the door answers it through `MapThrowable` as 500). The same exception answers `$rows` that are no list and a row that is neither an array nor an object; a cut without any field is a wiring error (`\InvalidArgumentException`). A row may be an object (a typed read projection): its public properties are the keys of the row, a property that is not public or not initialised counts as missing, and the result is a list of arrays either way. Like `ProjectAnswer` it knows no field name of its own.
 
 ```php
 $rows = ($this->handle(ProjectRows::class))($found->items(), 'orderNumber', 'status');   // [{orderNumber, status}, ...]
@@ -69,7 +69,7 @@ $rows = ($this->handle(ProjectRows::class))($found->items(), 'orderNumber', 'sta
 
 `ReshapeAnswer($response, \Closure $step)` reshapes the `data` of a 2xx answer: the step receives the data and returns the new data; status, errors, metadata and the events of every scope are carried over. A non-2xx answer comes back as the same instance and the step is not called. `ProjectAnswer` is built on it (one rebuild for both). The closure knows no field name - what the data becomes is the step's business.
 
-`ProjectAnswerRows($response, array $cuts)` cuts the rows of lists inside a 2xx answer: `$cuts` maps a field of the data to the row keys that list keeps, each field is cut with `ProjectRows` (a row lacking a named key fails loudly with `\UnexpectedValueException`). A field that is not in the data or is `null` is skipped without error; other fields pass unchanged; non-2xx is the same instance.
+`ProjectAnswerRows($response, array $cuts)` cuts the rows of lists inside a 2xx answer: `$cuts` maps a field of the data to the row keys that list keeps, each field is cut with `ProjectRows` (a row lacking a named key fails loudly with `\UnexpectedValueException`; rows may be arrays or objects with public properties, the cut field holds arrays). A field that is not in the data or is `null` is skipped without error; other fields pass unchanged; non-2xx is the same instance.
 
 ```php
 $outer = ($this->handle(ProjectAnswerRows::class))($inner, ['orders' => ['orderNumber', 'status']]);

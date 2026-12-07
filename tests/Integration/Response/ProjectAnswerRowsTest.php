@@ -36,6 +36,18 @@ class ProjectAnswerRowsTest extends TestCase
         ], $outer->getData());
     }
 
+    public function testObjectRowsOfANamedFieldAreCutIntoArrays(): void
+    {
+        $row = new \stdClass();
+        $row->id = 1;
+        $row->code = 'A';
+        $inner = $this->answer(['@type' => 'orderList', 'items' => [$row]]);
+
+        $outer = (new ProjectAnswerRows())($inner, ['items' => ['code']]);
+
+        $this->assertSame(['@type' => 'orderList', 'items' => [['code' => 'A']]], $outer->getData());
+    }
+
     public function testCutsSeveralFields(): void
     {
         $inner = $this->answer([

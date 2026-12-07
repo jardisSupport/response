@@ -67,10 +67,72 @@ class ProjectRowsTest extends TestCase
         (new ProjectRows())(['a' => ['orderNumber' => 'ORD-1']], 'orderNumber');
     }
 
-    public function testRowThatIsNoArrayIsRefusedWithItsIndex(): void
+    public function testObjectRowsAreCutByTheirPublicPropertiesIntoArrays(): void
+    {
+        $first = new class {
+            public int $id = 1;
+            public string $orderNumber = 'ORD-1';
+            public ?string $dueDate = null;
+            /** @var list<object> */
+            public array $lines = [];
+        };
+        $second = clone $first;
+        $second->id = 2;
+        $second->orderNumber = 'ORD-2';
+        $line = new \stdClass();
+        $line->sku = 'A-1';
+        $second->lines = [$line];
+
+        $cut = (new ProjectRows())([$first, $second], 'orderNumber', 'dueDate', 'lines');
+
+        $this->assertSame([
+            ['orderNumber' => 'ORD-1', 'dueDate' => null, 'lines' => []],
+            ['orderNumber' => 'ORD-2', 'dueDate' => null, 'lines' => [$line]],
+        ], $cut);
+        $this->assertSame(1, $first->id, 'the row object itself is left untouched');
+    }
+
+    public function testArrayAndObjectRowsMayStandInOneList(): void
+    {
+        $object = new \stdClass();
+        $object->id = 2;
+        $object->orderNumber = 'ORD-2';
+
+        $cut = (new ProjectRows())([['id' => 1, 'orderNumber' => 'ORD-1'], $object], 'orderNumber');
+
+        $this->assertSame([['orderNumber' => 'ORD-1'], ['orderNumber' => 'ORD-2']], $cut);
+    }
+
+    public function testPropertyThatIsNotPublicCountsAsMissing(): void
+    {
+        $row = new class {
+            public string $orderNumber = 'ORD-1';
+            protected string $status = 'open';
+        };
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('Row 0 lacks the field "status"');
+
+        (new ProjectRows())([$row], 'orderNumber', 'status');
+    }
+
+    public function testPropertyThatIsNotInitialisedCountsAsMissing(): void
+    {
+        $row = new class {
+            public string $orderNumber = 'ORD-1';
+            public string $status;
+        };
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('Row 0 lacks the field "status"');
+
+        (new ProjectRows())([$row], 'orderNumber', 'status');
+    }
+
+    public function testRowThatIsNeitherArrayNorObjectIsRefusedWithItsIndex(): void
     {
         $this->expectException(\UnexpectedValueException::class);
-        $this->expectExceptionMessage('Row 1 is not an array');
+        $this->expectExceptionMessage('Row 1 is neither an array nor an object (string)');
 
         (new ProjectRows())([['orderNumber' => 'ORD-1'], 'ORD-2'], 'orderNumber');
     }
